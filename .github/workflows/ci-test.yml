@@ -1,0 +1,41 @@
+
+name: CI - TP02 Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Run Unit, Integration and Smoke Tests
+        working-directory: backend
+        run: mvn -B test
+
+      - name: Upload JUnit Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rapport-junit
+          path: backend/target/surefire-reports/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 7
+
