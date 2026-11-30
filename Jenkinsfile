@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -16,11 +15,25 @@ pipeline {
         stage('Backend Tests') {
             steps {
                 sh '''
-                    docker run --rm \
-                      -v "$WORKSPACE/backend:/app" \
-                      -w /app \
-                      maven:3.9.12-eclipse-temurin-21 \
-                      mvn -B clean test
+                    CONTAINER="tp1-maven-${BUILD_NUMBER}"
+
+                    docker run -d --name "$CONTAINER" \
+                      maven:3.9.12-eclipse-temurin-21 tail -f /dev/null
+
+                    trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1 || true' EXIT
+
+                    docker cp "$WORKSPACE/backend/." "$CONTAINER:/app/"
+
+                    set +e
+                    docker exec -w /app "$CONTAINER" mvn -B clean test
+                    STATUS=$?
+                    set -e
+
+                    mkdir -p "$WORKSPACE/backend/target"
+                    docker cp "$CONTAINER:/app/target/surefire-reports" \
+                      "$WORKSPACE/backend/target/" || true
+
+                    exit "$STATUS"
                 '''
             }
         }
@@ -28,11 +41,17 @@ pipeline {
         stage('Frontend Build') {
             steps {
                 sh '''
-                    docker run --rm \
-                      -v "$WORKSPACE/frontend:/app" \
-                      -w /app \
-                      node:22-alpine \
-                      sh -c "npm ci && npm run build"
+                    CONTAINER="tp1-node-${BUILD_NUMBER}"
+
+                    docker run -d --name "$CONTAINER" \
+                      node:22-alpine tail -f /dev/null
+
+                    trap 'docker rm -f "$CONTAINER" >/dev/null 2>&1 || true' EXIT
+
+                    docker cp "$WORKSPACE/frontend/." "$CONTAINER:/app/"
+
+                    docker exec -w /app "$CONTAINER" sh -c \
+                      "npm ci && npm run build"
                 '''
             }
         }
@@ -58,4 +77,3 @@ pipeline {
         }
     }
 }
-
